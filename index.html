@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NIFTY 100 Swing Alerts</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#111c2e;--line:#26354d;--muted:#91a3bb;--text:#edf3fb;--green:#29c982;--red:#ff6577;--blue:#6ea8ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#0b1220,#101a2b);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--text)}
+.wrap{max-width:1200px;margin:auto;padding:26px 18px 50px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+h1{font-size:clamp(23px,4vw,34px);margin:0;letter-spacing:-.8px}.sub{color:var(--muted);margin-top:5px}.pill{border:1px solid #285b49;color:#7de2b1;background:#103326;padding:7px 11px;border-radius:99px;font-size:12px;font-weight:700}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin:18px 0}.card,.panel{background:rgba(17,28,46,.94);border:1px solid var(--line);border-radius:16px;padding:17px}
+.k{font-size:12px;color:var(--muted)}.v{font-size:29px;font-weight:750;margin-top:5px;font-variant-numeric:tabular-nums}.bull{color:var(--green)}.bear{color:var(--red)}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}select,input{background:#0b1525;border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:10px;min-width:150px}
+button{background:#1e3d68;color:white;border:0;padding:10px 14px;border-radius:10px;font-weight:650;cursor:pointer}button:hover{filter:brightness(1.15)}
+.panel{padding:0;overflow:hidden}.panelhead{padding:17px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h2{font-size:16px;margin:0}.small{font-size:12px;color:var(--muted)}
+.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;padding:13px 16px;border-bottom:1px solid #202e43;white-space:nowrap}th{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);font-weight:650}td{font-size:13px}tr:last-child td{border-bottom:0}.tag{font-size:11px;font-weight:800;padding:5px 8px;border-radius:99px}.tag.up{background:#103c2d;color:#70e0ac}.tag.down{background:#421d2a;color:#ff8d9a}.empty{text-align:center;color:var(--muted);padding:35px}
+footer{color:var(--muted);font-size:12px;margin-top:16px}.status{display:flex;align-items:center;gap:7px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block}
+@media(max-width:760px){.cards{grid-template-columns:repeat(2,1fr)}.wrap{padding:19px 12px}.card{padding:14px}.v{font-size:25px}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><div><h1>NIFTY 100 <span style="color:var(--blue)">Swing Alerts</span></h1><div class="sub">60-minute swing levels · 5-minute breakout signals · TradingView webhook</div></div><div class="pill status"><span class="dot"></span> WEBHOOK DASHBOARD</div></header>
+<section class="cards">
+<div class="card"><div class="k">TOTAL ALERTS</div><div class="v" id="total">—</div></div>
+<div class="card"><div class="k">BULLISH BREAKOUTS</div><div class="v bull" id="bull">—</div></div>
+<div class="card"><div class="k">BEARISH BREAKOUTS</div><div class="v bear" id="bear">—</div></div>
+<div class="card"><div class="k">RECEIVED TODAY</div><div class="v" id="today">—</div></div>
+</section>
+<section class="panel">
+<div class="panelhead"><div><h2>Alert history</h2><div class="small">Saved webhook events · newest first</div></div><div class="small" id="updated">Waiting for first refresh…</div></div>
+<div class="toolbar" style="padding:14px 16px 0">
+<select id="direction"><option value="ALL">All directions</option><option value="BULLISH">Bullish only</option><option value="BEARISH">Bearish only</option></select>
+<select id="symbol"><option value="">All NIFTY 100 stocks</option></select>
+<button id="refresh">Refresh now</button>
+</div>
+<div class="tablewrap"><table><thead><tr><th>Stock</th><th>Signal</th><th>Price</th><th>Swing level</th><th>Timeframe</th><th>TradingView time</th><th>Received (UTC)</th></tr></thead><tbody id="rows"><tr><td colspan="7" class="empty">No alerts received yet. Connect TradingView webhook to begin.</td></tr></tbody></table></div>
+</section>
+<footer>Signals are supplied by your TradingView Pine Script. This dashboard does not provide live quotes or execute trades. Watchlist is a configurable reference list.</footer>
+</main>
+<script>
+const fmt = v => v===null || v===undefined || v==="" ? "—" : Number.isFinite(Number(v)) ? Number(v).toLocaleString("en-IN",{maximumFractionDigits:2}) : v;
+function safe(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function loadStocks(){try{const r=await fetch('/api/stocks');const a=await r.json();const sel=document.getElementById('symbol');a.forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;sel.appendChild(o);});}catch(e){}}
+async function refresh(){
+ const d=document.getElementById('direction').value,s=document.getElementById('symbol').value;
+ const [sr,ar]=await Promise.all([fetch('/api/stats'),fetch('/api/alerts?limit=300&direction='+encodeURIComponent(d)+'&symbol='+encodeURIComponent(s))]);
+ const st=await sr.json(), alerts=await ar.json();
+ document.getElementById('total').textContent=st.total;document.getElementById('bull').textContent=st.bullish;document.getElementById('bear').textContent=st.bearish;document.getElementById('today').textContent=st.today;
+ const body=document.getElementById('rows');
+ if(!alerts.length){body.innerHTML='<tr><td colspan="7" class="empty">No matching alerts yet.</td></tr>';}
+ else body.innerHTML=alerts.map(a=>`<tr><td><b>${safe(a.symbol)}</b></td><td><span class="tag ${a.direction==='BULLISH'?'up':'down'}">${safe(a.direction)}</span></td><td>${fmt(a.price)}</td><td>${fmt(a.swing_level)}</td><td>${safe(a.timeframe)}m</td><td>${safe(a.event_time)}</td><td>${safe((a.received_at||'').replace('T',' ').replace('Z','').slice(0,19))}</td></tr>`).join('');
+ document.getElementById('updated').textContent='Updated '+new Date().toLocaleTimeString();
+}
+document.getElementById('refresh').addEventListener('click',refresh);
+document.getElementById('direction').addEventListener('change',refresh);
+document.getElementById('symbol').addEventListener('change',refresh);
+loadStocks().then(refresh);setInterval(refresh,5000);
+</script></body></html>
